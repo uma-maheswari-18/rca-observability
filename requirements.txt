@@ -1,0 +1,25 @@
+# LLM
+groq>=0.9.0
+openai>=1.0.0
+anthropic>=0.25.0
+
+# LangGraph / LangChain
+langgraph>=0.1.0
+langchain-core>=0.2.0
+
+# OpenTelemetry
+opentelemetry-api>=1.24.0
+opentelemetry-sdk>=1.24.0
+opentelemetry-exporter-otlp-proto-http>=1.24.0
+
+# OpenSearch
+opensearch-py>=2.4.0
+
+# Prometheus
+prometheus-client>=0.20.0
+
+# Utilities
+python-dotenv>=1.0.0
+# Context propagation (W3C TraceContext + Baggage)
+opentelemetry-propagator-b3>=1.24.0
+opentelemetry-exporter-otlp-proto-grpc>=1.24.0

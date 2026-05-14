@@ -1,0 +1,17 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.env
+
+# Docker volumes data
+data/
+
+# Sensitive
+*.key
+*.pem
+
+# OS
+.DS_Store
+*.swp

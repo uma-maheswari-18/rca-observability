@@ -1,0 +1,28 @@
+{
+  "title": "RCA Trace Explorer",
+  "uid": "rca-trace-explorer",
+  "version": 1,
+  "schemaVersion": 38,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Trace Explorer — Click trace → agents → details",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 60
+      },
+      "options": {
+        "mode": "html",
+        "content": "<div style=\"text-align:center; padding:40px; background:#111217; border-radius:8px;\"><h2 style=\"color:#7eb8f7; margin-bottom:20px;\">🔍 RCA Trace Explorer</h2><p style=\"color:#aaa; margin-bottom:30px; font-size:14px;\">Interactive view: Traces → Agents → Details</p><a href=\"http://localhost:8080/trace-explorer.html\" target=\"_blank\" style=\"display:inline-block; background:#1e6fb5; color:#fff; padding:12px 24px; border-radius:6px; text-decoration:none; font-weight:bold; font-size:14px;\">↗ Open Trace Explorer in New Tab</a><p style=\"color:#666; margin-top:40px; font-size:12px;\">The interactive explorer opens in a new tab for full functionality.</p></div>"
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+
+  # Scrape the RCA agent's /metrics endpoint
+  - job_name: "rca-agent"
+    static_configs:
+      - targets: ["172.17.0.1:8000"]   # Linux Docker host IP
+    metrics_path: /metrics
+
+  # Scrape Prometheus itself
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]

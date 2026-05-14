@@ -1,0 +1,126 @@
+# RCA Agent — Observability Framework
+
+**Stack:** Groq (LLM) → OTel SDK → OpenSearch → Grafana + Prometheus
+
+---
+
+## Project Structure
+
+```
+rca-observability/
+│
+├── observability/              ← reusable framework (plug into any project)
+│   ├── __init__.py             ← init() — one line to start everything
+│   ├── core.py                 ← ObservabilityFramework class
+│   ├── otel.py                 ← OpenTelemetry SDK setup
+│   ├── opensearch_client.py    ← stores traces/logs in OpenSearch
+│   ├── metrics.py              ← Prometheus metrics server
+│   └── llm_router.py           ← works with groq / openai / anthropic
+│
+├── agent/
+│   └── rca_agent.py            ← 5-agent RCA pipeline
+│
+├── config/
+│   ├── prometheus.yml          ← scrape config
+│   └── grafana/
+│       └── provisioning/
+│           ├── datasources/    ← Prometheus + OpenSearch auto-wired
+│           └── dashboards/     ← RCA dashboard auto-loaded
+│
+├── docker-compose.yml          ← OpenSearch + Grafana + Prometheus
+├── .env                        ← your API keys + config
+└── requirements.txt
+```
+
+---
+
+## What Gets Captured Per Agent Call
+
+| Metric | Description |
+|--------|-------------|
+| `ttft` | Time To First Token (seconds) |
+| `itl`  | Inter Token Latency — avg gap between tokens (ms) |
+| `duration` | Total agent call time (seconds) |
+| `token_count` | Approximate tokens in response |
+| `prompt` | Full prompt sent to LLM |
+| `response` | Full LLM response |
+| `trace_id` | Links all 5 agents in one RCA run |
+| `agent_name` | triage / planner / investigator / rca / report |
+| `severity` | P1 / P2 / P3 |
+
+---
+
+## Setup — Step by Step
+
+### Step 1 — Clone & install
+```bash
+git clone <repo>
+cd rca-observability
+pip install -r requirements.txt
+```
+
+### Step 2 — Set your API key
+Edit `.env`:
+```
+GROQ_API_KEY=your_key_here
+```
+
+### Step 3 — Start all services
+```bash
+docker-compose up -d
+```
+
+Wait ~30 seconds for OpenSearch to be ready, then verify:
+```bash
+curl http://localhost:9200/_cluster/health
+# should show "status":"green" or "yellow"
+```
+
+### Step 4 — Run the RCA agent
+```bash
+cd agent
+python rca_agent.py
+```
+
+### Step 5 — Open dashboards
+| Service | URL | Login |
+|---------|-----|-------|
+| Grafana | http://localhost:3000 | admin / admin123 |
+| Prometheus | http://localhost:9090 | — |
+| OpenSearch | http://localhost:9200 | — |
+| OpenSearch UI | http://localhost:5601 | — |
+| Agent metrics | http://localhost:8000/metrics | — |
+
+---
+
+## Use in ANY Other Project (one line)
+
+```python
+from observability import init
+init(project="my-other-agent", model="groq")
+```
+
+That's it. TTFT, ITL, latency, prompts, responses — all captured automatically.
+
+---
+
+## Switch LLM Provider
+
+In `.env`:
+```
+LLM_PROVIDER=openai       # or groq / anthropic
+LLM_MODEL=gpt-4o-mini     # optional — has smart defaults
+OPENAI_API_KEY=your_key
+```
+
+No code changes needed.
+
+---
+
+## Grafana Dashboard — What You See
+
+- **TTFT per agent** — which agent is slowest to start responding
+- **ITL per agent** — token generation speed per agent
+- **Agent latency p95** — over time, all 5 agents
+- **Pipeline success rate** — how many full RCA runs succeed
+- **LLM Traces panel** — actual prompts + responses from OpenSearch
