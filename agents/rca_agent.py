@@ -313,10 +313,7 @@ def run_investigation(alert: str) -> dict:
     print(result["final_report"])
     print("=" * 60)
     print(f"\n✅ Done in {duration:.2f}s")
-    print(f"   Tempo Trace ID  → {otel_trace_id}")   # ← matches Grafana table
-    print(f"   Grafana link    → http://localhost:3000/explore?orgId=1&left={{\"datasource\":\"P214B5B846CF3925F\",\"queries\":[{{\"refId\":\"A\",\"queryType\":\"traceId\",\"query\":\"{otel_trace_id}\"}}],\"range\":{{\"from\":\"now-1h\",\"to\":\"now\"}}}}")
-    print(f"   Grafana         → http://localhost:3000")
-    print(f"   Prometheus      → http://localhost:9090")
+    print(f"   open search     → http://localhost:5601")
 
     obs.otel.shutdown()
 

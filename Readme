@@ -1,126 +1,154 @@
-# RCA Agent — Observability Framework
+# RCA Agent — OpenSearch Native Observability
 
-**Stack:** Groq (LLM) → OTel SDK → OpenSearch → Grafana + Prometheus
+Full trace waterfall in **OpenSearch Dashboards** — no Grafana, no Tempo needed.
 
----
-
-## Project Structure
+## Architecture
 
 ```
-rca-observability/
-│
-├── observability/              ← reusable framework (plug into any project)
-│   ├── __init__.py             ← init() — one line to start everything
-│   ├── core.py                 ← ObservabilityFramework class
-│   ├── otel.py                 ← OpenTelemetry SDK setup
-│   ├── opensearch_client.py    ← stores traces/logs in OpenSearch
-│   ├── metrics.py              ← Prometheus metrics server
-│   └── llm_router.py           ← works with groq / openai / anthropic
-│
-├── agent/
-│   └── rca_agent.py            ← 5-agent RCA pipeline
-│
-├── config/
-│   ├── prometheus.yml          ← scrape config
-│   └── grafana/
-│       └── provisioning/
-│           ├── datasources/    ← Prometheus + OpenSearch auto-wired
-│           └── dashboards/     ← RCA dashboard auto-loaded
-│
-├── docker-compose.yml          ← OpenSearch + Grafana + Prometheus
-├── .env                        ← your API keys + config
-└── requirements.txt
+RCA Agent (Python)
+  │  OTel SDK (OTLP HTTP)
+  ▼
+OTel Collector  :4319
+  │  fans out to ↓
+  ├──► Data Prepper  :21890
+  │      │  transforms OTel spans
+  │      ▼
+  │    OpenSearch  :9200
+  │      otel-v1-apm-span-*          ← span waterfall
+  │      otel-v1-apm-service-map*    ← service dependency graph
+  │      rca-agent-otel-traces       ← raw LLM docs (Discover)
+  │
+  └──► OpenSearch  :9200  (raw docs direct)
+
+OpenSearch Dashboards  :5601
+  └── Trace Analytics  → full waterfall + service map
+  └── Discover         → log-style LLM queries
 ```
 
----
+## What changed from Grafana/Tempo version
 
-## What Gets Captured Per Agent Call
+| Component     | Before               | After                         |
+|---------------|----------------------|-------------------------------|
+| Trace backend | Grafana Tempo        | Data Prepper → OpenSearch     |
+| Trace UI      | Grafana Trace Explorer| OpenSearch Dashboards Trace Analytics |
+| Dashboards    | Grafana              | OpenSearch Dashboards         |
+| Config change | otel → tempo:4317    | otel → data-prepper:21890     |
+| Code change   | none                 | none (same agent code)        |
 
-| Metric | Description |
-|--------|-------------|
-| `ttft` | Time To First Token (seconds) |
-| `itl`  | Inter Token Latency — avg gap between tokens (ms) |
-| `duration` | Total agent call time (seconds) |
-| `token_count` | Approximate tokens in response |
-| `prompt` | Full prompt sent to LLM |
-| `response` | Full LLM response |
-| `trace_id` | Links all 5 agents in one RCA run |
-| `agent_name` | triage / planner / investigator / rca / report |
-| `severity` | P1 / P2 / P3 |
+## Start the stack
 
----
-
-## Setup — Step by Step
-
-### Step 1 — Clone & install
 ```bash
-git clone <repo>
-cd rca-observability
-pip install -r requirements.txt
-```
+# 1. Start all services
+docker compose up -d
 
-### Step 2 — Set your API key
-Edit `.env`:
-```
-GROQ_API_KEY=your_key_here
-```
+# 2. Wait ~30s for OpenSearch + Data Prepper to be ready
+docker compose ps   # all should be "healthy" or "running"
 
-### Step 3 — Start all services
-```bash
-docker-compose up -d
-```
-
-Wait ~30 seconds for OpenSearch to be ready, then verify:
-```bash
-curl http://localhost:9200/_cluster/health
-# should show "status":"green" or "yellow"
-```
-
-### Step 4 — Run the RCA agent
-```bash
-cd agent
+# 3. Run your RCA agent
 python rca_agent.py
 ```
 
-### Step 5 — Open dashboards
-| Service | URL | Login |
-|---------|-----|-------|
-| Grafana | http://localhost:3000 | admin / admin123 |
-| Prometheus | http://localhost:9090 | — |
-| OpenSearch | http://localhost:9200 | — |
-| OpenSearch UI | http://localhost:5601 | — |
-| Agent metrics | http://localhost:8000/metrics | — |
+## View traces in OpenSearch Dashboards
 
----
+1. Open http://localhost:5601
+2. Click **☰ Menu → Observability → Traces**
+   - Or go to: http://localhost:5601/app/observability-traces
+3. You'll see your trace listed by `traceId`
+4. Click any trace → full **span waterfall** appears:
 
-## Use in ANY Other Project (one line)
-
-```python
-from observability import init
-init(project="my-other-agent", model="groq")
+```
+pipeline.run                           [1.2s] ──────────────────────────────
+├── triage                             [0.3s] ───────
+│   └── llm_generation                [0.28s] ──────
+├── planner                            [0.4s]         ──────────
+│   ├── reasoning                      [0.1s]         ───
+│   ├── evaluation                     [0.1s]              ───
+│   └── llm_generation                [0.35s]                   ────────
+├── investigator                       [0.5s]                            ───────────
+│   ├── retrieval                      [0.05s]                           ─
+│   ├── tool_call.search_metrics       [0.05s]                             ─
+│   └── llm_generation                [0.45s]                               ─────────
+├── rca                                [0.3s]                                          ──────
+│   └── llm_generation                [0.28s]                                          ──────
+└── report                             [0.2s]                                                  ────
+    └── llm_generation                [0.18s]                                                  ────
 ```
 
-That's it. TTFT, ITL, latency, prompts, responses — all captured automatically.
+5. Click any span to see attributes:
+   - `gen_ai.prompt` / `gen_ai.response`
+   - `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens`
+   - `llm.ttft_seconds` / `llm.itl_ms`
+   - `agent.name` / `workflow.stage`
 
----
+## View service map
 
-## Switch LLM Provider
+1. Go to **Observability → Services**
+2. You'll see the agent dependency graph:
+   ```
+   [triage] → [planner] → [investigator] → [rca] → [report]
+   ```
 
-In `.env`:
+## Query raw LLM docs (Discover)
+
+1. Go to **Discover → Index Patterns**
+2. Create index pattern: `rca-agent-otel-traces`
+3. Query examples:
+   - `agent_name: "rca"` → all RCA agent calls
+   - `severity: "P1"` → critical incidents only
+   - `ttft_seconds > 1` → slow LLM calls
+   - `eval_score < 0.9` → low quality responses
+
+## Environment variables
+
+```bash
+# .env
+LLM_PROVIDER=groq
+GROQ_API_KEY=your_key_here
+OPENSEARCH_URL=http://localhost:9200
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4319
 ```
-LLM_PROVIDER=openai       # or groq / anthropic
-LLM_MODEL=gpt-4o-mini     # optional — has smart defaults
-OPENAI_API_KEY=your_key
+
+## Verify Data Prepper is receiving spans
+
+```bash
+# Check Data Prepper health
+curl http://localhost:4900/list
+
+# Check trace indices were created
+curl http://localhost:9200/_cat/indices?v | grep otel
+
+# Should show:
+# otel-v1-apm-span-000001
+# otel-v1-apm-service-map
 ```
 
-No code changes needed.
+## Troubleshooting
 
----
+**Traces not appearing in Trace Analytics?**
+```bash
+# Check OTel Collector is receiving spans
+docker logs otel-collector | grep "traces"
 
-## Grafana Dashboard — What You See
+# Check Data Prepper is processing
+docker logs data-prepper | grep "pipeline"
 
-- **TTFT per agent** — which agent is slowest to start responding
-- **ITL per agent** — token generation speed per agent
-- **Agent latency p95** — over time, all 5 agents
-- **Pipeline success rate** — how many full RCA runs succeed
-- **LLM Traces panel** — actual prompts + responses from OpenSearch
+# Check OpenSearch has the indices
+curl http://localhost:9200/otel-v1-apm-span-*/_count
+```
+
+**OpenSearch Dashboards shows "No indices match"?**
+- Wait 60s after first agent run — Data Prepper batches writes
+- Then refresh Trace Analytics page
+
+## Ports reference
+
+| Service               | Port  | Purpose                        |
+|-----------------------|-------|--------------------------------|
+| OpenSearch            | 9200  | REST API                       |
+| OpenSearch Dashboards | 5601  | UI (Trace Analytics here)      |
+| OTel Collector HTTP   | 4319  | Python SDK sends spans here    |
+| OTel Collector gRPC   | 4317  | gRPC alternative               |
+| Data Prepper OTLP     | 21890 | Collector sends spans here     |
+| Data Prepper health   | 4900  | Health check                   |
+| Prometheus            | 9090  | Metrics scraping               |
+| Agent metrics         | 8000  | /metrics endpoint              |

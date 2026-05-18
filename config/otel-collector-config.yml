@@ -8,24 +8,37 @@ receivers:
 
 processors:
   batch:
-    timeout: 5s
-    send_batch_size: 1024
+    timeout: 2s
+    send_batch_size: 512
+
+  resource:
+    attributes:
+      - action: upsert
+        key: service.name
+        value: "rca-agent"
+      - action: upsert
+        key: deployment.environment
+        value: "local"
 
 exporters:
   debug:
     verbosity: detailed
-  otlp/tempo:
-    endpoint: "http://tempo:4317"
+
+  # ── Data Prepper via OTLP gRPC (builds otel-v1-apm-span-* for Trace Analytics)
+  otlp/data-prepper:
+    endpoint: "data-prepper:21890"
     tls:
       insecure: true
+
+  # ── Raw docs directly to OpenSearch (for Discover queries)
   opensearch:
     http:
       endpoint: "http://opensearch:9200"
-    traces_index: "rca-agent-otel-traces"
+    traces_index: "otel-v1-apm-span"
 
 service:
   pipelines:
     traces:
       receivers:  [otlp]
-      processors: [batch]
-      exporters:  [debug, otlp/tempo, opensearch]
+      processors: [batch, resource]
+      exporters:  [debug, otlp/data-prepper, opensearch]

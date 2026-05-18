@@ -1,0 +1,37 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Data Prepper Pipeline
+#
+# Pipeline:
+#   otel-trace-source  → receives OTel spans via OTLP gRPC on :21890
+#   otel-trace-raw     → writes individual spans → otel-v1-apm-span-* (waterfall)
+#   service-map        → builds service graph  → otel-v1-apm-service-map*
+#
+# These two indices are exactly what OpenSearch Dashboards Trace Analytics
+# plugin reads to render:
+#   - Span waterfall (parent → child hierarchy)
+#   - Service map (dependency graph between agents)
+#   - Dashboard (error rate, throughput, latency percentiles)
+# ─────────────────────────────────────────────────────────────────────────────
+
+entry-pipeline:
+  source:
+    otel_trace_source:
+      port: 21890
+      ssl: false
+      output_format: otel
+  sink:
+    - pipeline:
+        name: service-map-pipeline
+
+service-map-pipeline:
+  delay: "100"
+  source:
+    pipeline:
+      name: entry-pipeline
+  processor:
+    - service_map_stateful:
+        window_duration: 180
+  sink:
+    - opensearch:
+        hosts: ["http://opensearch:9200"]
+        index_type: trace-analytics-service-map
